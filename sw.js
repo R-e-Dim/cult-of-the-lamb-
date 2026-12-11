@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cotl-cult-v1';
+const CACHE_NAME = 'cotl-cult-v2';
 const PRECACHE_URLS = [
   './',
   './index.html',

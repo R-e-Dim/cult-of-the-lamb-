@@ -43,6 +43,7 @@
     const ICON_DELETE = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
 
     const POSITIVE_TRAITS = [
+      { name: "Полиамория", desc: "Последователь не ревнует ягнёнка к другим супругам" },
       { name: "Врождённая покорность", desc: "+10 ед. веры сразу после вербовки" },
       { name: "Доверчивость", desc: "Повышает уровень на 15% быстрее" },
       { name: "Твёрдая вера", desc: "Генерирует преданность на 15% быстрее" },
@@ -104,6 +105,7 @@
     let draftPos = new Set();
     let draftNeg = new Set();
     let draftPhotoData = "";
+    let draftTraitSearch = "";
 
     let listFilter = "all";
     let listSearch = "";
@@ -321,9 +323,20 @@
       return `<div class="avatar-placeholder ${isDead ? 'is-dead' : ''}">${escapeHtml(letter)}</div>`;
     }
 
+    function filterTraitsList(list, queryText) {
+      const q = (queryText || '').trim().toLowerCase();
+      if (!q) return list;
+      return list.filter((t) =>
+        t.name.toLowerCase().includes(q) || (t.desc || '').toLowerCase().includes(q)
+      );
+    }
+
     // --- 1. НОВЫЙ ЖИТЕЛЬ ---
     function renderNewTab() {
       const content = document.getElementById('content');
+      const filteredPos = filterTraitsList(POSITIVE_TRAITS, draftTraitSearch);
+      const filteredNeg = filterTraitsList(NEGATIVE_TRAITS, draftTraitSearch);
+
       content.innerHTML = `
         <div class="page-head">
           <h2 class="page-title">Новый житель</h2>
@@ -343,13 +356,20 @@
           <textarea id="new-note" rows="2" placeholder="Примечание (облик, уровень, откуда пришел, роль)"></textarea>
         </div>
 
+        <div class="card card-compact">
+          <div class="trait-search-wrap">
+            <input id="draft-trait-search" value="${escapeHtml(draftTraitSearch)}" placeholder="Поиск по достоинствам и недостаткам..." oninput="onDraftTraitSearch(this.value)">
+            ${draftTraitSearch ? `<button type="button" class="btn-compact btn-secondary-inline" onclick="clearDraftTraitSearch()">Сброс</button>` : ''}
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-head">
             <h3>Достоинства</h3>
-            <span class="meta-mono">выбрано: <span id="pos-count">${draftPos.size}</span></span>
+            <span class="meta-mono">выбрано: <span id="pos-count">${draftPos.size}</span> · найдено: ${filteredPos.length}</span>
           </div>
           <div class="trait-grid" id="pos-trait-grid">
-            ${POSITIVE_TRAITS.map((t) => {
+            ${filteredPos.length ? filteredPos.map((t) => {
               const active = draftPos.has(t.name);
               return `
                 <button type="button" class="trait-pick pos ${active ? 'is-selected' : ''}" data-kind="pos" data-name="${escapeHtml(t.name)}" onclick="toggleDraftTrait('pos', '${escapeHtml(t.name)}', this)">
@@ -357,7 +377,7 @@
                   <span class="trait-pick-desc">${escapeHtml(t.desc)}</span>
                 </button>
               `;
-            }).join('')}
+            }).join('') : '<p class="empty-note" style="grid-column:1/-1;">Подходящих достоинств не найдено</p>'}
           </div>
           <div class="custom-trait-row">
             <input id="custom-pos-input" placeholder="Свое достоинство...">
@@ -368,10 +388,10 @@
         <div class="card">
           <div class="card-head">
             <h3>Недостатки</h3>
-            <span class="meta-mono">выбрано: <span id="neg-count">${draftNeg.size}</span></span>
+            <span class="meta-mono">выбрано: <span id="neg-count">${draftNeg.size}</span> · найдено: ${filteredNeg.length}</span>
           </div>
           <div class="trait-grid" id="neg-trait-grid">
-            ${NEGATIVE_TRAITS.map((t) => {
+            ${filteredNeg.length ? filteredNeg.map((t) => {
               const active = draftNeg.has(t.name);
               return `
                 <button type="button" class="trait-pick neg ${active ? 'is-selected' : ''}" data-kind="neg" data-name="${escapeHtml(t.name)}" onclick="toggleDraftTrait('neg', '${escapeHtml(t.name)}', this)">
@@ -379,7 +399,7 @@
                   <span class="trait-pick-desc">${escapeHtml(t.desc)}</span>
                 </button>
               `;
-            }).join('')}
+            }).join('') : '<p class="empty-note" style="grid-column:1/-1;">Подходящих недостатков не найдено</p>'}
           </div>
           <div class="custom-trait-row">
             <input id="custom-neg-input" placeholder="Свой недостаток...">
@@ -390,6 +410,21 @@
         <button type="button" class="btn" onclick="createFollower(this)">Принять в культ</button>
       `;
     }
+
+    window.onDraftTraitSearch = (val) => {
+      draftTraitSearch = val;
+      renderNewTab();
+      const inp = document.getElementById('draft-trait-search');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    };
+
+    window.clearDraftTraitSearch = () => {
+      draftTraitSearch = "";
+      renderNewTab();
+    };
 
     window.toggleDraftTrait = (kind, name, btn) => {
       const set = kind === 'pos' ? draftPos : draftNeg;
@@ -449,6 +484,7 @@
           positive_traits: Array.from(draftPos),
           negative_traits: Array.from(draftNeg),
           is_sacrifice: false,
+          is_starred: false,
           status: 'alive',
           death_reason: '',
           death_date: '',
@@ -458,6 +494,7 @@
         draftPos.clear();
         draftNeg.clear();
         draftPhotoData = '';
+        draftTraitSearch = '';
         showToast(`${name} принят в культ`, 'info');
         window.showTab('alive');
       } catch (e) {
@@ -472,9 +509,11 @@
       const content = document.getElementById('content');
       const alive = allFollowers.filter((f) => f.status !== 'dead');
       const sacrificeCount = alive.filter((f) => f.is_sacrifice).length;
+      const starredCount = alive.filter((f) => f.is_starred).length;
 
       const filtered = alive.filter((f) => {
         if (listFilter === 'sacrifice' && !f.is_sacrifice) return false;
+        if (listFilter === 'starred' && !f.is_starred) return false;
         if (listSearch) {
           const q = listSearch.toLowerCase();
           const hay = [
@@ -491,25 +530,29 @@
       content.innerHTML = `
         <div class="page-head">
           <h2 class="page-title">Последователи</h2>
-          <p class="page-sub">Живых: ${alive.length} · Кандидатов в жертву: ${sacrificeCount}</p>
+          <p class="page-sub">Живых: ${alive.length} · ⭐ Ценных: ${starredCount} · 🩸 Жертв: ${sacrificeCount}</p>
         </div>
 
         <div class="card card-compact">
-          <input id="alive-search" value="${escapeHtml(listSearch)}" placeholder="Поиск по имени, черте или заметке..." oninput="onAliveSearch(this.value)">
+          <input id="alive-search" value="${escapeHtml(listSearch)}" placeholder="Поиск по имени, достоинствам, недостаткам..." oninput="onAliveSearch(this.value)">
           <div class="filter-pills">
             <button type="button" class="pill-btn ${listFilter === 'all' ? 'active' : ''}" onclick="setAliveFilter('all')">Все (${alive.length})</button>
+            <button type="button" class="pill-btn ${listFilter === 'starred' ? 'active' : ''}" onclick="setAliveFilter('starred')">⭐ Укреплять (${starredCount})</button>
             <button type="button" class="pill-btn ${listFilter === 'sacrifice' ? 'active' : ''}" onclick="setAliveFilter('sacrifice')">🩸 Жертвы (${sacrificeCount})</button>
           </div>
         </div>
 
         ${filtered.length ? filtered.map((f) => `
-          <div class="card follower-card ${f.is_sacrifice ? 'is-sacrifice' : ''}">
+          <div class="card follower-card ${f.is_starred ? 'is-starred' : ''} ${f.is_sacrifice ? 'is-sacrifice' : ''}">
             <div class="follower-top" onclick="openFollowerDetails('${escapeHtml(f.id)}')">
               ${avatarHtml(f.photo, f.name, false)}
               <div class="follower-info">
                 <div class="follower-name-row">
                   <strong class="follower-name">${escapeHtml(f.name)}</strong>
-                  ${f.is_sacrifice ? '<span class="sacrifice-tag">🩸 Жертва</span>' : ''}
+                  <div class="badges-inline">
+                    ${f.is_starred ? '<span class="star-tag">⭐ Укреплять</span>' : ''}
+                    ${f.is_sacrifice ? '<span class="sacrifice-tag">🩸 Жертва</span>' : ''}
+                  </div>
                 </div>
                 ${f.note ? `<p class="follower-note">${escapeHtml(f.note)}</p>` : ''}
                 ${renderTraitsChips(f.positive_traits, f.negative_traits)}
@@ -517,14 +560,17 @@
             </div>
 
             <div class="follower-actions">
+              <button type="button" class="btn-compact ${f.is_starred ? 'btn-star-active' : 'btn-secondary-inline'}" onclick="toggleStar('${escapeHtml(f.id)}', ${!f.is_starred})" title="Хороший последователь — укреплять веру">
+                ${f.is_starred ? '⭐ В избранном' : '☆ Звезда'}
+              </button>
               <button type="button" class="btn-compact ${f.is_sacrifice ? 'btn-sacrifice-active' : 'btn-secondary-inline'}" onclick="toggleSacrifice('${escapeHtml(f.id)}', ${!f.is_sacrifice})">
-                ${f.is_sacrifice ? '🩸 Убрать метку' : '🩸 Метка жертвы'}
+                ${f.is_sacrifice ? '🩸 Жертва' : '🩸 Метка'}
               </button>
               <button type="button" class="btn-compact btn-secondary-inline" onclick="openEditFollower('${escapeHtml(f.id)}')">Изменить</button>
               <button type="button" class="btn-compact btn-death" onclick="openDeathModal('${escapeHtml(f.id)}')">💀 Смерть</button>
             </div>
           </div>
-        `).join('') : `<div class="card"><p class="empty-note">${alive.length ? 'По фильтру никого не найдено.' : 'В культе пока нет живых последователей. Добавьте первого во вкладке «Новый».'}</p></div>`}
+        `).join('') : `<div class="card"><p class="empty-note">${alive.length ? 'По фильтру или запросу никого не найдено.' : 'В культе пока нет живых последователей. Добавьте первого во вкладке «Новый житель».'}</p></div>`}
       `;
     }
 
@@ -541,6 +587,11 @@
     window.setAliveFilter = (mode) => {
       listFilter = mode;
       renderAliveTab();
+    };
+
+    window.toggleStar = async (id, nextVal) => {
+      await updateDoc(doc(db, COLLECTION_NAME, id), { is_starred: nextVal });
+      showToast(nextVal ? 'Отмечен звездочкой — укрепляйте веру' : 'Звездочка снята', 'info');
     };
 
     window.toggleSacrifice = async (id, nextVal) => {
@@ -562,6 +613,7 @@
             </div>
           </div>
 
+          ${f.is_starred && f.status !== 'dead' ? '<div class="star-banner">⭐ Хороший последователь — стоит укреплять веру</div>' : ''}
           ${f.is_sacrifice && f.status !== 'dead' ? '<div class="sacrifice-banner">🩸 Отмечен кандидатом в жертву</div>' : ''}
           ${f.status === 'dead' ? `<div class="death-banner">💀 Причина смерти: <strong>${escapeHtml(f.death_reason || 'Не указана')}</strong></div>` : ''}
           ${f.note ? `<p class="modal-text" style="margin-top:10px;">${escapeHtml(f.note)}</p>` : ''}
@@ -599,8 +651,13 @@
       const editPos = new Set(f.positive_traits || []);
       const editNeg = new Set(f.negative_traits || []);
       let editPhoto = f.photo || '';
+      let editStarred = Boolean(f.is_starred);
+      let editTraitQuery = '';
 
       const renderModal = () => {
+        const qPos = filterTraitsList(POSITIVE_TRAITS, editTraitQuery);
+        const qNeg = filterTraitsList(NEGATIVE_TRAITS, editTraitQuery);
+
         modal.innerHTML = `
           <div class="modal-panel modal-panel-tall">
             <h3 class="modal-title">Редактировать: ${escapeHtml(f.name)}</h3>
@@ -611,22 +668,30 @@
               <textarea id="ed-note" rows="2">${escapeHtml(f.note || '')}</textarea>
             </label>
 
+            <div class="star-toggle-row">
+              <button type="button" class="btn-compact ${editStarred ? 'btn-star-active' : 'btn-secondary-inline'}" id="ed-star-btn">
+                ${editStarred ? '⭐ Хороший последователь (укреплять веру)' : '☆ Поставить звездочку'}
+              </button>
+            </div>
+
             <label class="file-picker" style="margin-top:8px;">
               <input id="ed-photo-inp" type="file" accept="image/*">
               <span>${editPhoto ? 'Заменить фото' : 'Добавить фото'}</span>
             </label>
             ${editPhoto ? `<div class="preview-wrap"><img src="${editPhoto}" class="preview-img" alt="Фото"><button type="button" class="btn-compact btn-danger-ghost" id="ed-clear-photo">Удалить фото</button></div>` : ''}
 
-            <div class="time-section-label" style="margin-top:8px;">Достоинства</div>
+            <input id="ed-trait-search" value="${escapeHtml(editTraitQuery)}" placeholder="Поиск по особенностям..." style="margin-top:6px;">
+
+            <div class="time-section-label" style="margin-top:6px;">Достоинства</div>
             <div class="mini-trait-pool">
-              ${POSITIVE_TRAITS.map((t) => `
+              ${qPos.map((t) => `
                 <button type="button" class="mini-chip pos ${editPos.has(t.name) ? 'is-selected' : ''}" data-kind="pos" data-name="${escapeHtml(t.name)}">+ ${escapeHtml(t.name)}</button>
               `).join('')}
             </div>
 
             <div class="time-section-label" style="margin-top:10px;">Недостатки</div>
             <div class="mini-trait-pool">
-              ${NEGATIVE_TRAITS.map((t) => `
+              ${qNeg.map((t) => `
                 <button type="button" class="mini-chip neg ${editNeg.has(t.name) ? 'is-selected' : ''}" data-kind="neg" data-name="${escapeHtml(t.name)}">- ${escapeHtml(t.name)}</button>
               `).join('')}
             </div>
@@ -637,6 +702,22 @@
             </div>
           </div>
         `;
+
+        modal.querySelector('#ed-star-btn').onclick = () => {
+          editStarred = !editStarred;
+          renderModal();
+        };
+
+        const tsInp = modal.querySelector('#ed-trait-search');
+        tsInp.oninput = () => {
+          editTraitQuery = tsInp.value;
+          renderModal();
+          const reInp = modal.querySelector('#ed-trait-search');
+          if (reInp) {
+            reInp.focus();
+            reInp.setSelectionRange(reInp.value.length, reInp.value.length);
+          }
+        };
 
         modal.querySelectorAll('.mini-chip').forEach((chip) => {
           chip.onclick = () => {
@@ -683,6 +764,7 @@
             name: newName,
             note: newNote,
             photo: editPhoto,
+            is_starred: editStarred,
             positive_traits: Array.from(editPos),
             negative_traits: Array.from(editNeg)
           });
@@ -875,7 +957,8 @@
       --text-muted: #8b7b74;
       --accent: #dc2626;
       --accent-soft: rgba(220, 38, 38, 0.16);
-      --gold: #d97706;
+      --gold: #f59e0b;
+      --gold-soft: rgba(245, 158, 11, 0.16);
       --btn-bg: #dc2626;
       --btn-text: #fdf8f6;
       --positive: #34d399;
@@ -895,7 +978,8 @@
       --text-muted: #7f6c67;
       --accent: #b91c1c;
       --accent-soft: rgba(185, 28, 28, 0.1);
-      --gold: #b45309;
+      --gold: #d97706;
+      --gold-soft: rgba(217, 119, 6, 0.14);
       --btn-bg: #b91c1c;
       --btn-text: #fdfbfa;
       --positive: #059669;
@@ -1001,6 +1085,10 @@
     }
     input:not([type="checkbox"]):focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
+    .trait-search-wrap { display: flex; gap: 8px; align-items: center; }
+    .trait-search-wrap input { margin-bottom: 0; }
+    .trait-search-wrap .btn-compact { height: 42px; padding: 0 12px; flex-shrink: 0; }
+
     .btn {
       background: var(--btn-bg);
       color: var(--btn-text);
@@ -1019,15 +1107,17 @@
 
     .btn-compact {
       height: 32px;
-      padding: 0 10px;
+      padding: 0 9px;
       border-radius: 8px;
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
       border: 1px solid transparent;
+      white-space: nowrap;
     }
     .btn-secondary-inline { background: var(--surface-raised); color: var(--text); border-color: var(--border-strong); }
     .btn-danger-ghost { background: transparent; color: var(--red); border-color: var(--border); }
+    .btn-star-active { background: var(--gold-soft); color: var(--gold); border-color: var(--gold); font-weight: 600; }
     .btn-sacrifice-active { background: var(--accent-soft); color: var(--red); border-color: var(--accent); font-weight: 600; }
     .btn-death { background: rgba(120, 113, 108, 0.18); color: var(--text); border-color: var(--border-strong); }
 
@@ -1094,10 +1184,10 @@
     .custom-trait-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
     .custom-trait-row input { margin-bottom: 0; height: 34px; padding: 0 10px; font-size: 13px; }
 
-    .filter-pills { display: flex; gap: 8px; }
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
     .pill-btn {
       height: 32px;
-      padding: 0 12px;
+      padding: 0 11px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background: var(--surface-raised);
@@ -1108,7 +1198,9 @@
     }
     .pill-btn.active { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }
 
-    .follower-card.is-sacrifice { border-color: rgba(220, 38, 38, 0.5); box-shadow: inset 3px 0 0 var(--accent); }
+    .follower-card.is-starred { border-color: rgba(245, 158, 11, 0.5); box-shadow: inset 3px 0 0 var(--gold); }
+    .follower-card.is-sacrifice { border-color: rgba(220, 38, 38, 0.55); box-shadow: inset 3px 0 0 var(--accent); }
+    .follower-card.is-starred.is-sacrifice { box-shadow: inset 3px 0 0 var(--gold); }
     .follower-card.is-dead-card { opacity: 0.92; }
 
     .follower-top { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
@@ -1140,6 +1232,16 @@
     .follower-info { flex: 1; min-width: 0; }
     .follower-name-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .follower-name { font-size: 16px; font-weight: 600; }
+    .badges-inline { display: flex; gap: 4px; flex-wrap: wrap; }
+    .star-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: var(--gold);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
     .sacrifice-tag {
       font-size: 11px;
       font-weight: 600;
@@ -1169,13 +1271,16 @@
     }
 
     .follower-actions {
-      display: grid;
-      grid-template-columns: 1fr auto auto;
+      display: flex;
+      flex-wrap: wrap;
       gap: 6px;
       margin-top: 12px;
       padding-top: 10px;
       border-top: 1px solid var(--border);
     }
+
+    .star-toggle-row { margin-bottom: 6px; }
+    .star-banner { padding: 8px 10px; border-radius: 8px; background: var(--gold-soft); color: var(--gold); font-size: 13px; font-weight: 600; margin-bottom: 8px; border: 1px solid rgba(245, 158, 11, 0.35); }
 
     .empty-note { font-size: 14px; color: var(--text-muted); text-align: center; padding: 12px 0; }
     .hidden { display: none !important; }
